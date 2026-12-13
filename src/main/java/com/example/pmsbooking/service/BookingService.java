@@ -2,23 +2,23 @@ package com.example.pmsbooking.service;
 
 import com.example.pmsbooking.dto.booking.BookingRequest;
 import com.example.pmsbooking.dto.booking.BookingResponse;
-import com.example.pmsbooking.entity.Booking;
-import com.example.pmsbooking.entity.BookingStatus;
-import com.example.pmsbooking.entity.Room;
-import com.example.pmsbooking.entity.User;
+import com.example.pmsbooking.entity.*;
 import com.example.pmsbooking.event.BookingCreatedEvent;
 import com.example.pmsbooking.exception.BookingConflictException;
 import com.example.pmsbooking.exception.ResourceNotFoundException;
 import com.example.pmsbooking.repository.BookingRepository;
+import com.example.pmsbooking.repository.OutboxEventRepository;
 import com.example.pmsbooking.repository.RoomRepository;
 import com.example.pmsbooking.repository.UserRepository;
-import org.springframework.context.ApplicationEventPublisher;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 
 @Service
 public class BookingService {
@@ -26,18 +26,22 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final RoomRepository roomRepository;
     private final UserRepository userRepository;
-    private final ApplicationEventPublisher eventPublisher;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
 
     public BookingService(
             BookingRepository bookingRepository,
             RoomRepository roomRepository,
             UserRepository userRepository,
-            ApplicationEventPublisher eventPublisher) {
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper
+            ) {
 
         this.bookingRepository = bookingRepository;
         this.roomRepository = roomRepository;
         this.userRepository = userRepository;
-        this.eventPublisher = eventPublisher;
+        this.outboxEventRepository = outboxEventRepository;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -87,17 +91,43 @@ public class BookingService {
 
         Booking savedBooking = bookingRepository.save(booking);
 
-        eventPublisher.publishEvent(
-                new BookingCreatedEvent(
-                        savedBooking.getId(),
-                        savedBooking.getUser().getId(),
-                        savedBooking.getRoom().getId(),
-                        savedBooking.getRoom().getHotel().getId(),
-                        savedBooking.getCheckIn(),
-                        savedBooking.getCheckOut(),
-                        savedBooking.getCreatedAt()
-                )
+        BookingCreatedEvent event = new BookingCreatedEvent(
+                savedBooking.getId(),
+                savedBooking.getUser().getId(),
+                savedBooking.getRoom().getId(),
+                savedBooking.getRoom().getHotel().getId(),
+                savedBooking.getCheckIn(),
+                savedBooking.getCheckOut(),
+                savedBooking.getCreatedAt()
         );
+
+//Преобразуем событие в JSON для PostgreSQL JSONB
+        var payload = objectMapper.valueToTree(event);
+
+//Один eventId для двух маршрутов одного события
+        UUID eventId = UUID.randomUUID();
+
+        OutboxEvent taskEvent = new OutboxEvent(
+                eventId,
+                "BOOKING",
+                savedBooking.getId(),
+                "BOOKING_CREATED",
+                payload,
+                "booking.exchange",
+                "booking.created.task"
+        );
+
+        OutboxEvent notificationEvent = new OutboxEvent(
+                eventId,
+                "BOOKING",
+                savedBooking.getId(),
+                "BOOKING_CREATED",
+                payload,
+                "booking.exchange",
+                "booking.created.notification"
+        );
+
+        outboxEventRepository.saveAll(List.of(taskEvent, notificationEvent));
 
         return new BookingResponse(
                 savedBooking.getId(),
