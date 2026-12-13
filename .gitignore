@@ -53,3 +53,21 @@ Desktop.ini
 application-local.properties
 application-local.yml
 application-local.yaml
+
+### Local application configuration ###
+application-local.properties
+application-local.yml
+application-local.yaml
+
+### Temporary files ###
+*.tmp
+*.bak
+*.swp
+*.orig
+
+### Test reports ###
+surefire-reports/
+failsafe-reports/
+
+### IDE / profiler output ###
+*.hprof
