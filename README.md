@@ -453,8 +453,12 @@ booking.exchange (Direct Exchange)
 - [x] Implemented Outbox Retry mechanism (up to 5 attempts)
 - [x] Implemented Outbox Recovery for stale PROCESSING events
 - [x] Added unit tests for Outbox components
+- [x] Implemented automated RabbitMQ integration tests using Testcontainers
+- [x] Tested message publishing and consumption with real RabbitMQ
+- [x] Tested Consumer Retry and Dead Letter Queue behavior
+- [x] Tested Publisher Confirms and Returns
+- [x] Tested Outbox publishing with RabbitMQ
 
 ### Planned Reliability Mechanisms
 
-- [ ] Implement automated RabbitMQ integration tests using Testcontainers
 - [ ] Implement Manual Message Replay for Dead Letter Queues (DLQ)
